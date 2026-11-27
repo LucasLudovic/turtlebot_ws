@@ -1,0 +1,1 @@
+/home/Valiance/distrobox/ros2-jazzy/turtlebot3_ws/build/dynamixel_sdk_examples/ament_cmake_environment_hooks/local_setup.bash
