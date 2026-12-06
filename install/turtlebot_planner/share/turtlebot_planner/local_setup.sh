@@ -1,0 +1,1 @@
+/home/Valiance/distrobox/ros2-jazzy/turtlebot3_ws/build/turtlebot_planner/ament_cmake_environment_hooks/local_setup.sh

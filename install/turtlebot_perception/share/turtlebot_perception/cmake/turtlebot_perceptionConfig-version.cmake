@@ -1,1 +1,0 @@
-/home/Valiance/distrobox/ros2-jazzy/turtlebot3_ws/build/turtlebot_perception/ament_cmake_core/turtlebot_perceptionConfig-version.cmake
