@@ -1,1 +1,0 @@
-/home/Valiance/distrobox/ros2-jazzy/turtlebot3_ws/build/turtlebot3_msgs/rosidl_generator_cpp/turtlebot3_msgs/srv/detail/goal__traits.hpp

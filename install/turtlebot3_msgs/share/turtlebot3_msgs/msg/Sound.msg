@@ -1,1 +1,0 @@
-/home/Valiance/distrobox/ros2-jazzy/turtlebot3_ws/src/turtlebot3_msgs/msg/Sound.msg
