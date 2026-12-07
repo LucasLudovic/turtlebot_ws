@@ -9,7 +9,7 @@ planner::Planner::Planner() : Node("planner_node")
     this->declare_parameter("spawn_x", -2.0);
     this->declare_parameter("spawn_y", -0.5);
 
-    this->client_ = rclcpp_action::create_client<NavigateToPose>(this, "navigate_to_pose");
+    this->move_client_ = rclcpp_action::create_client<NavigateToPose>(this, "navigate_to_pose");
 
     this->timer_ = this->create_wall_timer(std::chrono::seconds(1), [this]() { this->send_goal_(); });
 }
@@ -19,7 +19,7 @@ void planner::Planner::send_goal_()
     if (this->waiting_answer_) {
         return;
     }
-    if (!this->client_->action_server_is_ready()) {
+    if (!this->move_client_->action_server_is_ready()) {
         RCLCPP_INFO(this->get_logger(), "Nav2 not ready");
         return;
     }
@@ -47,8 +47,10 @@ void planner::Planner::send_goal_()
     options.result_callback = [this](const GoalHandle::WrappedResult& result) { this->on_result_(result); };
 
     this->waiting_answer_ = true;
-    this->client_->async_send_goal(goal, options);
+    this->move_client_->async_send_goal(goal, options);
+
     RCLCPP_INFO(this->get_logger(), "Goal sent: %f %f", x, y);
+    // this->grasp_client_->async_send_goal(goal, options);
 }
 
 void planner::Planner::on_result_(const GoalHandle::WrappedResult& result)

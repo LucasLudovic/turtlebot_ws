@@ -18,7 +18,8 @@ namespace planner
             void send_goal_();
             void on_result_(const GoalHandle::WrappedResult& result);
 
-            rclcpp_action::Client<NavigateToPose>::SharedPtr client_;
+            rclcpp_action::Client<NavigateToPose>::SharedPtr move_client_;
+            // rclcpp_action::Client<GraspObject>::SharedPtr grasp_client_;
             rclcpp::TimerBase::SharedPtr timer_;
             bool waiting_answer_ = false;
     };
