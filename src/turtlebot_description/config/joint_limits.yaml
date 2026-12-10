@@ -1,0 +1,10 @@
+default_velocity_scaling_factor: 0.2
+default_acceleration_scaling_factor: 0.2
+
+joint_limits:
+  joint1: &limits {has_velocity_limits: true, max_velocity: 5.0, has_acceleration_limits: true, max_acceleration: 5.0}
+  joint2: *limits
+  joint3: *limits
+  joint4: *limits
+  gripper_left_joint: *limits
+  gripper_right_joint: *limits

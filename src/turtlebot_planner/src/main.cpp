@@ -1,12 +1,18 @@
-#include "turtlebot_planner/planner.hpp"
 #include <memory>
 #include <rclcpp/utilities.hpp>
 #include "rclcpp/rclcpp.hpp"
+#include "turtlebot_planner/planner.hpp"
 
 int main(int argc, char* argv[])
 {
     rclcpp::init(argc, argv);
-    rclcpp::spin(std::make_shared<planner::Planner>());
+    auto node = std::make_shared<planner::Planner>();
+    if (node->run()) {
+        RCLCPP_INFO(node->get_logger(), "Mission complete");
+        rclcpp::shutdown();
+        return 0;
+    }
+    RCLCPP_ERROR(node->get_logger(), "Mission failed");
     rclcpp::shutdown();
-    return 0;
+    return 1;
 }

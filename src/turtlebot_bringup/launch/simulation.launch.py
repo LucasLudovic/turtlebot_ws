@@ -2,47 +2,131 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription, SetEnvironmentVariable
-from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.actions import AppendEnvironmentVariable, IncludeLaunchDescription
 from launch_ros.actions import Node
+from moveit_configs_utils import MoveItConfigsBuilder
 
 SPAWN_X = -2.0
 SPAWN_Y = -0.5
 TARGET_X = 2.0
 TARGET_Y = 0.5
+BOTTLE_X = 2.35
+BOTTLE_Y = 0.5
+
+SIM_TIME = {"use_sim_time": True}
+
+
+def share(package, *path):
+    return os.path.join(get_package_share_directory(package), *path)
+
+
+def spawn(name, x, y, z, *source):
+    return Node(
+        package="ros_gz_sim",
+        executable="create",
+        arguments=["-name", name, "-x", str(x), "-y", str(y), "-z", str(z), *source],
+        output="screen",
+    )
 
 
 def generate_launch_description():
-    gazebo_dir = get_package_share_directory("turtlebot3_gazebo")
-    nav2_dir = get_package_share_directory("nav2_bringup")
-    tb3_nav_dir = get_package_share_directory("turtlebot3_navigation2")
-    bringup_dir = get_package_share_directory("turtlebot_bringup")
-
-    model = SetEnvironmentVariable("TURTLEBOT3_MODEL", "waffle_pi")
-
-    gazebo = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(gazebo_dir, "launch", "turtlebot3_world.launch.py")
-        ),
-        launch_arguments={"x_pose": str(SPAWN_X), "y_pose": str(SPAWN_Y)}.items(),
+    moveit_config = (
+        MoveItConfigsBuilder("turtlebot_arm", package_name="turtlebot_description")
+        .robot_description("urdf/turtlebot_arm.urdf.xacro")
+        .planning_pipelines(pipelines=["ompl"])
+        .to_moveit_configs()
     )
 
-    navigation = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(nav2_dir, "launch", "bringup_launch.py")
+    resources = AppendEnvironmentVariable(
+        "GZ_SIM_RESOURCE_PATH",
+        os.pathsep.join(
+            [
+                share("turtlebot3_gazebo", "models"),
+                share("turtlebot3_description", ".."),
+                share("open_manipulator_description", ".."),
+            ]
         ),
+    )
+
+    gazebo = IncludeLaunchDescription(
+        share("ros_gz_sim", "launch", "gz_sim.launch.py"),
         launch_arguments={
-            "slam": "True",
-            "use_sim_time": "True",
-            "params_file": os.path.join(bringup_dir, "config", "nav2_params.yaml"),
+            "gz_args": "-r -v2 "
+            + share("turtlebot3_gazebo", "worlds", "turtlebot3_world.world"),
+            "on_exit_shutdown": "true",
         }.items(),
     )
 
+    robot = spawn("turtlebot", SPAWN_X, SPAWN_Y, 0.01, "-topic", "robot_description")
+
+    bottle_model = share("turtlebot_bringup", "models", "bottle", "model.sdf")
+    bottle = spawn("bottle", BOTTLE_X, BOTTLE_Y, 0.0, "-file", bottle_model)
+
+    bridge_config = share(
+        "turtlebot3_gazebo", "params", "turtlebot3_waffle_pi_bridge.yaml"
+    )
+    bridge = Node(
+        package="ros_gz_bridge",
+        executable="parameter_bridge",
+        parameters=[{"config_file": bridge_config}],
+        output="screen",
+    )
+
+    image_bridge = Node(
+        package="ros_gz_image",
+        executable="image_bridge",
+        arguments=["/camera/image_raw"],
+        output="screen",
+    )
+
+    robot_state_publisher = Node(
+        package="robot_state_publisher",
+        executable="robot_state_publisher",
+        parameters=[moveit_config.robot_description, SIM_TIME],
+        output="screen",
+    )
+
+    controllers = Node(
+        package="controller_manager",
+        executable="spawner",
+        arguments=["joint_state_broadcaster", "arm_controller", "gripper_controller"],
+        output="screen",
+    )
+
+    move_group = Node(
+        package="moveit_ros_move_group",
+        executable="move_group",
+        parameters=[moveit_config.to_dict(), SIM_TIME],
+        output="screen",
+    )
+
+    navigation = IncludeLaunchDescription(
+        share("nav2_bringup", "launch", "bringup_launch.py"),
+        launch_arguments={
+            "slam": "True",
+            "use_sim_time": "True",
+            "params_file": share("turtlebot_bringup", "config", "nav2_params.yaml"),
+        }.items(),
+    )
+
+    rviz_config = share("turtlebot3_navigation2", "rviz", "tb3_navigation2.rviz")
     rviz = Node(
         package="rviz2",
         executable="rviz2",
-        arguments=["-d", os.path.join(tb3_nav_dir, "rviz", "tb3_navigation2.rviz")],
-        parameters=[{"use_sim_time": True}],
+        arguments=["-d", rviz_config],
+        parameters=[SIM_TIME],
+        output="screen",
+    )
+
+    grasp = Node(
+        package="turtlebot_grasp",
+        executable="grasp",
+        parameters=[
+            moveit_config.robot_description,
+            moveit_config.robot_description_semantic,
+            SIM_TIME,
+            {"bottle_x": BOTTLE_X - SPAWN_X, "bottle_y": BOTTLE_Y - SPAWN_Y},
+        ],
         output="screen",
     )
 
@@ -50,15 +134,31 @@ def generate_launch_description():
         package="turtlebot_planner",
         executable="planner",
         parameters=[
+            SIM_TIME,
             {
-                "use_sim_time": True,
                 "target_x": TARGET_X,
                 "target_y": TARGET_Y,
                 "spawn_x": SPAWN_X,
                 "spawn_y": SPAWN_Y,
-            }
+            },
         ],
         output="screen",
     )
 
-    return LaunchDescription([model, gazebo, navigation, rviz, planner])
+    return LaunchDescription(
+        [
+            resources,
+            gazebo,
+            robot,
+            bottle,
+            bridge,
+            image_bridge,
+            robot_state_publisher,
+            controllers,
+            move_group,
+            navigation,
+            rviz,
+            grasp,
+            planner,
+        ]
+    )

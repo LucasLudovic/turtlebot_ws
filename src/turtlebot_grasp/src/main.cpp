@@ -1,13 +1,14 @@
 #include <memory>
-#include <rclcpp/executors.hpp>
 #include <rclcpp/rclcpp.hpp>
-#include <rclcpp/utilities.hpp>
 #include "turtlebot_grasp/grasp.hpp"
 
 int main(int argc, char* argv[])
 {
     rclcpp::init(argc, argv);
-    rclcpp::spin(std::make_shared<grasp::Grasp>());
+    auto node = std::make_shared<grasp::Grasp>();
+    rclcpp::executors::MultiThreadedExecutor executor;
+    executor.add_node(node);
+    executor.spin();
     rclcpp::shutdown();
     return 0;
 }
