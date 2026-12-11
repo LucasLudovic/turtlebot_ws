@@ -2,9 +2,9 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription
 from launch.substitutions import LaunchConfiguration, PythonExpression
-from launch_ros.actions import Node
+from launch_ros.actions import Node, SetRemap
 from launch_ros.parameter_descriptions import ParameterValue
 from moveit_configs_utils import MoveItConfigsBuilder
 from nav2_common.launch import RewrittenYaml
@@ -42,8 +42,17 @@ def generate_launch_description():
     moveit_config = (
         MoveItConfigsBuilder("turtlebot_arm", package_name="turtlebot_description")
         .robot_description("urdf/turtlebot_arm.urdf.xacro")
+        .robot_description_semantic(
+            mappings={"gripper_open": "-0.019", "gripper_close": "-0.002"}
+        )
         .planning_pipelines(pipelines=["ompl"])
         .to_moveit_configs()
+    )
+
+    steady_scan = Node(
+        package="turtlebot_bringup",
+        executable="steady_scan.py",
+        output="screen",
     )
 
     move_group = Node(
@@ -65,6 +74,8 @@ def generate_launch_description():
             ),
         }.items(),
     )
+
+    navigation = GroupAction([SetRemap("/scan", "/scan_steady"), navigation])
 
     rviz_config = share("turtlebot3_navigation2", "rviz", "tb3_navigation2.rviz")
     rviz = Node(
@@ -103,6 +114,7 @@ def generate_launch_description():
     return LaunchDescription(
         [
             *arguments,
+            steady_scan,
             move_group,
             navigation,
             rviz,

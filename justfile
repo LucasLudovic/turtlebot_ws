@@ -26,4 +26,4 @@ sim:
     source install/setup.bash && ros2 launch turtlebot_bringup simulation.launch.py
 
 robot x y:
-    source install/setup.bash && ros2 launch turtlebot_bringup robot.launch.py bottle_x:={{x}} bottle_y:={{y}}
+    source install/setup.bash && FASTDDS_BUILTIN_TRANSPORTS=UDPv4 ros2 launch turtlebot_bringup robot.launch.py bottle_x:={{x}} bottle_y:={{y}}
