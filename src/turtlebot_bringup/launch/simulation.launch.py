@@ -14,6 +14,7 @@ BOTTLE_X = 2.35
 BOTTLE_Y = 0.5
 
 SIM_TIME = {"use_sim_time": True}
+QUIET = ["--log-level", "warn"]
 
 
 def share(package, *path):
@@ -25,6 +26,7 @@ def spawn(name, x, y, z, *source):
         package="ros_gz_sim",
         executable="create",
         arguments=["-name", name, "-x", str(x), "-y", str(y), "-z", str(z), *source],
+        ros_arguments=QUIET,
         output="screen",
     )
 
@@ -69,6 +71,7 @@ def generate_launch_description():
         package="ros_gz_bridge",
         executable="parameter_bridge",
         parameters=[{"config_file": bridge_config}],
+        ros_arguments=QUIET,
         output="screen",
     )
 
@@ -76,6 +79,7 @@ def generate_launch_description():
         package="ros_gz_image",
         executable="image_bridge",
         arguments=["/camera/image_raw"],
+        ros_arguments=QUIET,
         output="screen",
     )
 
@@ -83,6 +87,7 @@ def generate_launch_description():
         package="robot_state_publisher",
         executable="robot_state_publisher",
         parameters=[moveit_config.robot_description, SIM_TIME],
+        ros_arguments=QUIET,
         output="screen",
     )
 
@@ -90,6 +95,7 @@ def generate_launch_description():
         package="controller_manager",
         executable="spawner",
         arguments=["joint_state_broadcaster", "arm_controller", "gripper_controller"],
+        ros_arguments=QUIET,
         output="screen",
     )
 
@@ -97,6 +103,7 @@ def generate_launch_description():
         package="moveit_ros_move_group",
         executable="move_group",
         parameters=[moveit_config.to_dict(), SIM_TIME],
+        ros_arguments=QUIET,
         output="screen",
     )
 
@@ -104,6 +111,7 @@ def generate_launch_description():
         share("nav2_bringup", "launch", "bringup_launch.py"),
         launch_arguments={
             "slam": "True",
+            "log_level": "warn",
             "use_sim_time": "True",
             "params_file": share("turtlebot_bringup", "config", "nav2_params.yaml"),
         }.items(),
@@ -115,6 +123,7 @@ def generate_launch_description():
         executable="rviz2",
         arguments=["-d", rviz_config],
         parameters=[SIM_TIME],
+        ros_arguments=QUIET,
         output="screen",
     )
 

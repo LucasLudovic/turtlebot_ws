@@ -10,6 +10,7 @@ from moveit_configs_utils import MoveItConfigsBuilder
 from nav2_common.launch import RewrittenYaml
 
 TARGET_OFFSET = 0.35
+QUIET = ["--log-level", "warn"]
 
 
 def share(package, *path):
@@ -59,6 +60,7 @@ def generate_launch_description():
         package="moveit_ros_move_group",
         executable="move_group",
         parameters=[moveit_config.to_dict()],
+        ros_arguments=QUIET,
         output="screen",
     )
 
@@ -66,6 +68,7 @@ def generate_launch_description():
         share("nav2_bringup", "launch", "bringup_launch.py"),
         launch_arguments={
             "slam": "True",
+            "log_level": "warn",
             "use_sim_time": "False",
             "params_file": RewrittenYaml(
                 source_file=share("turtlebot_bringup", "config", "nav2_params.yaml"),
@@ -82,6 +85,7 @@ def generate_launch_description():
         package="rviz2",
         executable="rviz2",
         arguments=["-d", rviz_config],
+        ros_arguments=QUIET,
         output="screen",
     )
 
