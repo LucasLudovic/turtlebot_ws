@@ -2,6 +2,11 @@
 #include <chrono>
 #include <rclcpp/logging.hpp>
 
+namespace
+{
+    constexpr int HOME_ATTEMPTS = 5;
+} // namespace
+
 planner::Planner::Planner() : Node("planner_node")
 {
     this->declare_parameter("target_x", 2.0);
@@ -10,6 +15,7 @@ planner::Planner::Planner() : Node("planner_node")
     this->declare_parameter("spawn_y", -0.5);
 
     this->move_client_ = rclcpp_action::create_client<NavigateToPose>(this, "navigate_to_pose");
+    this->home_client_ = this->create_client<Trigger>("home");
     this->grasp_client_ = this->create_client<Trigger>("grasp");
     this->place_client_ = this->create_client<Trigger>("place");
 }
@@ -19,8 +25,20 @@ bool planner::Planner::run()
     double x = this->get_parameter("target_x").as_double() - this->get_parameter("spawn_x").as_double();
     double y = this->get_parameter("target_y").as_double() - this->get_parameter("spawn_y").as_double();
 
-    return this->navigate_to_(x, y) && this->call_(this->grasp_client_) && this->navigate_to_(0.0, 0.0) &&
-        this->call_(this->place_client_);
+    return this->home_() && this->navigate_to_(x, y) && this->call_(this->grasp_client_) &&
+        this->navigate_to_(0.0, 0.0) && this->call_(this->place_client_);
+}
+
+bool planner::Planner::home_()
+{
+    for (int attempt = 0; attempt < HOME_ATTEMPTS && rclcpp::ok(); ++attempt) {
+        if (this->call_(this->home_client_)) {
+            return true;
+        }
+        RCLCPP_WARN(this->get_logger(), "Arm not at home, retry");
+        rclcpp::sleep_for(std::chrono::seconds(1));
+    }
+    return false;
 }
 
 bool planner::Planner::navigate_to_(double x, double y)

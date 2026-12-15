@@ -125,7 +125,6 @@ def generate_launch_description():
             moveit_config.robot_description,
             moveit_config.robot_description_semantic,
             SIM_TIME,
-            {"bottle_x": BOTTLE_X - SPAWN_X, "bottle_y": BOTTLE_Y - SPAWN_Y},
         ],
         output="screen",
     )

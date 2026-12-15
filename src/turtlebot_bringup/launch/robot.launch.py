@@ -43,7 +43,7 @@ def generate_launch_description():
         MoveItConfigsBuilder("turtlebot_arm", package_name="turtlebot_description")
         .robot_description("urdf/turtlebot_arm.urdf.xacro")
         .robot_description_semantic(
-            mappings={"gripper_open": "-0.019", "gripper_close": "-0.002"}
+            mappings={"gripper_open": "-0.019", "gripper_close": "0.010"}
         )
         .planning_pipelines(pipelines=["ompl"])
         .to_moveit_configs()
@@ -91,7 +91,7 @@ def generate_launch_description():
         parameters=[
             moveit_config.robot_description,
             moveit_config.robot_description_semantic,
-            {"bottle_x": number(bottle_x), "bottle_y": number(bottle_y)},
+            {"grasp_distance": 0.22, "side_offset": 0.01},
         ],
         remappings=[("cmd_vel", cmd_vel)],
         output="screen",

@@ -11,6 +11,7 @@
 
 namespace grasp
 {
+    using geometry_msgs::msg::Point;
     using geometry_msgs::msg::PointStamped;
     using geometry_msgs::msg::TwistStamped;
     using sensor_msgs::msg::LaserScan;
@@ -37,6 +38,7 @@ namespace grasp
             rclcpp::CallbackGroup::SharedPtr service_group_;
             rclcpp::Subscription<LaserScan>::SharedPtr scan_sub_;
             rclcpp::Publisher<TwistStamped>::SharedPtr velocity_pub_;
+            rclcpp::Service<Trigger>::SharedPtr home_service_;
             rclcpp::Service<Trigger>::SharedPtr grasp_service_;
             rclcpp::Service<Trigger>::SharedPtr place_service_;
     };

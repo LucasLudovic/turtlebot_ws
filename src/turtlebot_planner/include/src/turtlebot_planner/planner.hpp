@@ -17,10 +17,12 @@ namespace planner
             bool run();
 
         private:
+            bool home_();
             bool navigate_to_(double x, double y);
             bool call_(const rclcpp::Client<Trigger>::SharedPtr& client);
 
             rclcpp_action::Client<NavigateToPose>::SharedPtr move_client_;
+            rclcpp::Client<Trigger>::SharedPtr home_client_;
             rclcpp::Client<Trigger>::SharedPtr grasp_client_;
             rclcpp::Client<Trigger>::SharedPtr place_client_;
     };

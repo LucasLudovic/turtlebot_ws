@@ -1,27 +1,32 @@
 #include "turtlebot_grasp/grasp.hpp"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <moveit/move_group_interface/move_group_interface.hpp>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
+#include <vector>
 
 namespace
 {
     constexpr double BOTTLE_RADIUS = 0.03;
-    constexpr double SEARCH_RADIUS = 0.18;
+    constexpr double BOTTLE_SIZE = 0.08;
+    constexpr double MIN_RANGE = 0.12;
     constexpr double STANDOFF_DISTANCE = 0.42;
-    constexpr double GRASP_DISTANCE = 0.26;
 } // namespace
 
 grasp::Grasp::Grasp() : rclcpp::Node("grasp_node"), tf_buffer_(this->get_clock()), tf_listener_(tf_buffer_)
 {
-    this->declare_parameter("bottle_x", 4.35);
-    this->declare_parameter("bottle_y", 1.0);
+    this->declare_parameter("grasp_distance", 0.26);
+    this->declare_parameter("side_offset", 0.0);
 
     this->velocity_pub_ = this->create_publisher<TwistStamped>("cmd_vel", 10);
     this->scan_sub_ = this->create_subscription<LaserScan>("scan", rclcpp::SensorDataQoS(),
                                                            [this](LaserScan::SharedPtr scan) { this->scan_ = scan; });
 
     this->service_group_ = this->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
+    this->home_service_ = this->create_service<Trigger>(
+        "home", [this](Trigger::Request::SharedPtr, Trigger::Response::SharedPtr response)
+        { response->success = this->move_("arm", "home"); }, rclcpp::ServicesQoS(), this->service_group_);
     this->grasp_service_ = this->create_service<Trigger>(
         "grasp", [this](Trigger::Request::SharedPtr, Trigger::Response::SharedPtr response)
         { response->success = this->grasp_(); }, rclcpp::ServicesQoS(), this->service_group_);
@@ -38,8 +43,9 @@ bool grasp::Grasp::grasp_()
     if (!this->move_("gripper", "open") || !this->move_("arm", "grasp")) {
         return false;
     }
-    this->drive_to_(bottle, GRASP_DISTANCE);
-    return this->move_("gripper", "close") && this->move_("arm", "carry");
+    this->drive_to_(bottle, this->get_parameter("grasp_distance").as_double());
+    this->move_("gripper", "close");
+    return this->move_("arm", "carry");
 }
 
 bool grasp::Grasp::place_()
@@ -50,40 +56,52 @@ bool grasp::Grasp::place_()
 
     PointStamped bottle;
     bottle.header.frame_id = "base_footprint";
-    bottle.point.x = GRASP_DISTANCE;
+    bottle.point.x = this->get_parameter("grasp_distance").as_double();
+    bottle.point.y = this->get_parameter("side_offset").as_double();
     this->drive_to_(this->transform_(bottle, "odom"), STANDOFF_DISTANCE);
     return this->move_("arm", "home");
 }
 
 grasp::PointStamped grasp::Grasp::locate_bottle_()
 {
+    rclcpp::sleep_for(std::chrono::seconds(1));
     LaserScan::SharedPtr scan = this->scan_;
-    PointStamped bottle;
-    bottle.header.frame_id = "map";
-    bottle.point.x = this->get_parameter("bottle_x").as_double();
-    bottle.point.y = this->get_parameter("bottle_y").as_double();
-    bottle = this->transform_(bottle, scan->header.frame_id);
+
+    std::vector<Point> points;
+    Point closest;
+    double closest_range = scan->range_max;
+    for (std::size_t i = 0; i < scan->ranges.size(); ++i) {
+        double angle = scan->angle_min + i * scan->angle_increment;
+        double range = scan->ranges[i];
+        if (std::cos(angle) > 0.0 && range > MIN_RANGE) {
+            Point point;
+            point.x = range * std::cos(angle);
+            point.y = range * std::sin(angle);
+            points.push_back(point);
+            if (range < closest_range) {
+                closest_range = range;
+                closest = point;
+            }
+        }
+    }
 
     double sum_x = 0.0;
     double sum_y = 0.0;
     int count = 0;
-    for (std::size_t i = 0; i < scan->ranges.size(); ++i) {
-        double angle = scan->angle_min + i * scan->angle_increment;
-        double x = scan->ranges[i] * std::cos(angle);
-        double y = scan->ranges[i] * std::sin(angle);
-        if (std::hypot(x - bottle.point.x, y - bottle.point.y) < SEARCH_RADIUS) {
-            sum_x += x;
-            sum_y += y;
+    for (const Point& point : points) {
+        if (std::hypot(point.x - closest.x, point.y - closest.y) < BOTTLE_SIZE) {
+            sum_x += point.x;
+            sum_y += point.y;
             ++count;
         }
     }
 
-    if (count == 0) {
-        RCLCPP_WARN(this->get_logger(), "Bottle not seen");
-        return this->transform_(bottle, "odom");
-    }
+    RCLCPP_INFO(this->get_logger(), "Target: %.2f m, %.0f deg, %d points", closest_range,
+                std::atan2(sum_y, sum_x) * 180.0 / M_PI, count);
 
     double scale = 1.0 / count + BOTTLE_RADIUS * M_PI_4 / std::hypot(sum_x, sum_y);
+    PointStamped bottle;
+    bottle.header.frame_id = scan->header.frame_id;
     bottle.point.x = sum_x * scale;
     bottle.point.y = sum_y * scale;
     return this->transform_(bottle, "odom");
@@ -91,12 +109,13 @@ grasp::PointStamped grasp::Grasp::locate_bottle_()
 
 void grasp::Grasp::drive_to_(const PointStamped& target, double distance)
 {
+    double side_offset = this->get_parameter("side_offset").as_double();
     rclcpp::WallRate rate(20);
     TwistStamped velocity;
 
     while (rclcpp::ok()) {
-        geometry_msgs::msg::Point point = this->transform_(target, "base_footprint").point;
-        double bearing = std::atan2(point.y, point.x);
+        Point point = this->transform_(target, "base_footprint").point;
+        double bearing = std::atan2(point.y - side_offset, point.x);
         double error = std::hypot(point.x, point.y) - distance;
         if (std::abs(bearing) < 0.02 && std::abs(error) < 0.01) {
             break;

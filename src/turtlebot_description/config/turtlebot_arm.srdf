@@ -23,9 +23,9 @@
   </group_state>
   <group_state name="grasp" group="arm">
     <joint name="joint1" value="0"/>
-    <joint name="joint2" value="0.882"/>
-    <joint name="joint3" value="-0.248"/>
-    <joint name="joint4" value="-0.633"/>
+    <joint name="joint2" value="1.149"/>
+    <joint name="joint3" value="-0.36"/>
+    <joint name="joint4" value="-0.789"/>
   </group_state>
   <group_state name="carry" group="arm">
     <joint name="joint1" value="0"/>
