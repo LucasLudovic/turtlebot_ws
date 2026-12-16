@@ -3,13 +3,12 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription
-from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node, SetRemap
 from launch_ros.parameter_descriptions import ParameterValue
 from moveit_configs_utils import MoveItConfigsBuilder
 from nav2_common.launch import RewrittenYaml
 
-TARGET_OFFSET = 0.35
 QUIET = ["--log-level", "warn"]
 
 
@@ -22,16 +21,16 @@ def number(value):
 
 
 def generate_launch_description():
-    bottle_x = LaunchConfiguration("bottle_x")
-    bottle_y = LaunchConfiguration("bottle_y")
+    search_x = LaunchConfiguration("search_x")
+    search_y = LaunchConfiguration("search_y")
     cmd_vel = LaunchConfiguration("cmd_vel")
 
     arguments = [
         DeclareLaunchArgument(
-            "bottle_x", description="Meters in front of the robot's start"
+            "search_x", description="Meters in front of the robot's start"
         ),
         DeclareLaunchArgument(
-            "bottle_y", description="Meters to the left of the robot's start"
+            "search_y", description="Meters to the left of the robot's start"
         ),
         DeclareLaunchArgument(
             "cmd_vel",
@@ -106,8 +105,8 @@ def generate_launch_description():
         executable="planner",
         parameters=[
             {
-                "target_x": number(PythonExpression([bottle_x, f" - {TARGET_OFFSET}"])),
-                "target_y": number(bottle_y),
+                "target_x": number(search_x),
+                "target_y": number(search_y),
                 "spawn_x": 0.0,
                 "spawn_y": 0.0,
             },

@@ -10,8 +10,8 @@ SPAWN_X = -2.0
 SPAWN_Y = -0.5
 TARGET_X = 2.0
 TARGET_Y = 0.5
-BOTTLE_X = 2.35
-BOTTLE_Y = 0.5
+BOTTLE_X = 1.9
+BOTTLE_Y = -0.7
 
 SIM_TIME = {"use_sim_time": True}
 QUIET = ["--log-level", "warn"]

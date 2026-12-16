@@ -2,6 +2,7 @@
 
 #include <geometry_msgs/msg/point_stamped.hpp>
 #include <geometry_msgs/msg/twist_stamped.hpp>
+#include <optional>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/laser_scan.hpp>
 #include <std_srvs/srv/trigger.hpp>
@@ -26,7 +27,7 @@ namespace grasp
             bool grasp_();
             bool place_();
 
-            PointStamped locate_bottle_();
+            std::optional<PointStamped> locate_bottle_();
             void drive_to_(const PointStamped& target, double distance);
             bool move_(const std::string& group, const std::string& pose);
 

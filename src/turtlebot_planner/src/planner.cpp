@@ -1,13 +1,16 @@
 #include "turtlebot_planner/planner.hpp"
 #include <chrono>
 #include <rclcpp/logging.hpp>
+#include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 
 namespace
 {
     constexpr int HOME_ATTEMPTS = 5;
+
+    constexpr double SEARCH_OFFSETS[][2] = {{0.0, 0.0}, {0.0, -0.8}, {0.0, 0.8}, {-0.8, 0.0}, {0.8, 0.0}};
 } // namespace
 
-planner::Planner::Planner() : Node("planner_node")
+planner::Planner::Planner() : Node("planner_node"), tf_buffer_(this->get_clock()), tf_listener_(tf_buffer_)
 {
     this->declare_parameter("target_x", 2.0);
     this->declare_parameter("target_y", 0.5);
@@ -26,8 +29,13 @@ bool planner::Planner::run()
     double x = this->get_parameter("target_x").as_double() - this->get_parameter("spawn_x").as_double();
     double y = this->get_parameter("target_y").as_double() - this->get_parameter("spawn_y").as_double();
 
-    return this->home_() && this->navigate_to_(x, y) && this->call_(this->grasp_client_) &&
-        this->navigate_to_(0.0, 0.0) && this->call_(this->place_client_);
+    if (!this->home_()) {
+        return false;
+    }
+
+    this->start_ =
+        this->tf_buffer_.lookupTransform("map", "base_footprint", tf2::TimePointZero, tf2::durationFromSec(30));
+    return this->search_(x, y) && this->navigate_to_(0.0, 0.0) && this->call_(this->place_client_);
 }
 
 bool planner::Planner::save_map()
@@ -54,13 +62,24 @@ bool planner::Planner::home_()
     return false;
 }
 
+bool planner::Planner::search_(double x, double y)
+{
+    for (const auto& [dx, dy] : SEARCH_OFFSETS) {
+        if (this->navigate_to_(x + dx, y + dy) && this->call_(this->grasp_client_)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool planner::Planner::navigate_to_(double x, double y)
 {
     NavigateToPose::Goal goal;
-    goal.pose.header.frame_id = "map";
     goal.pose.pose.position.x = x;
     goal.pose.pose.position.y = y;
     goal.pose.pose.orientation.w = 1.0;
+    tf2::doTransform(goal.pose, goal.pose, this->start_);
+    goal.pose.header.frame_id = "map";
 
     while (this->move_client_->wait_for_action_server()) {
         RCLCPP_INFO(this->get_logger(), "Navigate to: %f %f", x, y);

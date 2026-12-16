@@ -5,6 +5,8 @@
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp_action/rclcpp_action.hpp>
 #include <std_srvs/srv/trigger.hpp>
+#include <tf2_ros/buffer.h>
+#include <tf2_ros/transform_listener.h>
 
 namespace planner
 {
@@ -21,8 +23,13 @@ namespace planner
 
         private:
             bool home_();
+            bool search_(double x, double y);
             bool navigate_to_(double x, double y);
             bool call_(const rclcpp::Client<Trigger>::SharedPtr& client);
+
+            tf2_ros::Buffer tf_buffer_;
+            tf2_ros::TransformListener tf_listener_;
+            geometry_msgs::msg::TransformStamped start_;
 
             rclcpp_action::Client<NavigateToPose>::SharedPtr move_client_;
             rclcpp::Client<Trigger>::SharedPtr home_client_;

@@ -10,9 +10,11 @@ find_package(rclcpp REQUIRED)
 find_package(rclcpp_action REQUIRED)
 find_package(nav2_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
+find_package(tf2_geometry_msgs REQUIRED)
+find_package(tf2_ros REQUIRED)
 
 add_executable(planner src/main.cpp src/planner.cpp)
-ament_target_dependencies(planner rclcpp rclcpp_action nav2_msgs std_srvs)
+ament_target_dependencies(planner rclcpp rclcpp_action nav2_msgs std_srvs tf2_geometry_msgs tf2_ros)
 include_directories(include/src)
 
 if(BUILD_TESTING)

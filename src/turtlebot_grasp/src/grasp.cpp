@@ -8,10 +8,14 @@
 
 namespace
 {
-    constexpr double BOTTLE_RADIUS = 0.03;
-    constexpr double BOTTLE_SIZE = 0.08;
+    constexpr double BOTTLE_RADIUS = 0.0325;
+    constexpr double WIDTH_TOLERANCE = 0.025;
+    constexpr double OBJECT_GAP = 0.06;
     constexpr double MIN_RANGE = 0.12;
+    constexpr double SEARCH_RANGE = 1.0;
     constexpr double STANDOFF_DISTANCE = 0.42;
+
+    double distance_between(const grasp::Point& a, const grasp::Point& b) { return std::hypot(a.x - b.x, a.y - b.y); }
 } // namespace
 
 grasp::Grasp::Grasp() : rclcpp::Node("grasp_node"), tf_buffer_(this->get_clock()), tf_listener_(tf_buffer_)
@@ -37,13 +41,17 @@ grasp::Grasp::Grasp() : rclcpp::Node("grasp_node"), tf_buffer_(this->get_clock()
 
 bool grasp::Grasp::grasp_()
 {
-    this->drive_to_(this->locate_bottle_(), STANDOFF_DISTANCE);
-    PointStamped bottle = this->locate_bottle_();
-
-    if (!this->move_("gripper", "open") || !this->move_("arm", "grasp")) {
+    std::optional<PointStamped> bottle = this->locate_bottle_();
+    if (!bottle) {
         return false;
     }
-    this->drive_to_(bottle, this->get_parameter("grasp_distance").as_double());
+    this->drive_to_(*bottle, STANDOFF_DISTANCE);
+
+    bottle = this->locate_bottle_();
+    if (!bottle || !this->move_("gripper", "open") || !this->move_("arm", "grasp")) {
+        return false;
+    }
+    this->drive_to_(*bottle, this->get_parameter("grasp_distance").as_double());
     this->move_("gripper", "close");
     return this->move_("arm", "carry");
 }
@@ -62,49 +70,62 @@ bool grasp::Grasp::place_()
     return this->move_("arm", "home");
 }
 
-grasp::PointStamped grasp::Grasp::locate_bottle_()
+std::optional<grasp::PointStamped> grasp::Grasp::locate_bottle_()
 {
     rclcpp::sleep_for(std::chrono::seconds(1));
     LaserScan::SharedPtr scan = this->scan_;
 
-    std::vector<Point> points;
-    Point closest;
-    double closest_range = scan->range_max;
-    for (std::size_t i = 0; i < scan->ranges.size(); ++i) {
-        double angle = scan->angle_min + i * scan->angle_increment;
-        double range = scan->ranges[i];
-        if (std::cos(angle) > 0.0 && range > MIN_RANGE) {
-            Point point;
-            point.x = range * std::cos(angle);
-            point.y = range * std::sin(angle);
-            points.push_back(point);
-            if (range < closest_range) {
-                closest_range = range;
-                closest = point;
-            }
+    std::vector<std::vector<Point>> objects;
+    std::size_t size = scan->ranges.size();
+    for (std::size_t i = 0; i < size; ++i) {
+        std::size_t index = (i + size / 2) % size;
+        double angle = scan->angle_min + index * scan->angle_increment;
+        double range = scan->ranges[index];
+        if (!std::isfinite(range) || range < MIN_RANGE) {
+            continue;
         }
+
+        Point point;
+        point.x = range * std::cos(angle);
+        point.y = range * std::sin(angle);
+        if (objects.empty() || distance_between(objects.back().back(), point) > OBJECT_GAP) {
+            objects.emplace_back();
+        }
+        objects.back().push_back(point);
     }
 
-    double sum_x = 0.0;
-    double sum_y = 0.0;
-    int count = 0;
-    for (const Point& point : points) {
-        if (std::hypot(point.x - closest.x, point.y - closest.y) < BOTTLE_SIZE) {
-            sum_x += point.x;
-            sum_y += point.y;
-            ++count;
+    // Keep the closest object that is as wide as the bottle
+    std::optional<PointStamped> bottle;
+    double closest_range = SEARCH_RANGE;
+    for (const std::vector<Point>& object : objects) {
+        Point center;
+        for (const Point& point : object) {
+            center.x += point.x / object.size();
+            center.y += point.y / object.size();
         }
+
+        double range = std::hypot(center.x, center.y);
+        double width = distance_between(object.front(), object.back()) + range * scan->angle_increment;
+        if (range > closest_range || std::abs(width - 2 * BOTTLE_RADIUS) > WIDTH_TOLERANCE) {
+            continue;
+        }
+
+        RCLCPP_INFO(this->get_logger(), "Bottle candidate: %.2f m, %.0f deg, %.3f m wide", range,
+                    std::atan2(center.y, center.x) * 180.0 / M_PI, width);
+        closest_range = range;
+
+        double scale = 1.0 + BOTTLE_RADIUS * M_PI_4 / range;
+        bottle.emplace();
+        bottle->header.frame_id = scan->header.frame_id;
+        bottle->point.x = center.x * scale;
+        bottle->point.y = center.y * scale;
     }
 
-    RCLCPP_INFO(this->get_logger(), "Target: %.2f m, %.0f deg, %d points", closest_range,
-                std::atan2(sum_y, sum_x) * 180.0 / M_PI, count);
-
-    double scale = 1.0 / count + BOTTLE_RADIUS * M_PI_4 / std::hypot(sum_x, sum_y);
-    PointStamped bottle;
-    bottle.header.frame_id = scan->header.frame_id;
-    bottle.point.x = sum_x * scale;
-    bottle.point.y = sum_y * scale;
-    return this->transform_(bottle, "odom");
+    if (!bottle) {
+        RCLCPP_WARN(this->get_logger(), "Bottle not found");
+        return std::nullopt;
+    }
+    return this->transform_(*bottle, "odom");
 }
 
 void grasp::Grasp::drive_to_(const PointStamped& target, double distance)
