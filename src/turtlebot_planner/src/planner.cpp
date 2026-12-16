@@ -18,6 +18,7 @@ planner::Planner::Planner() : Node("planner_node")
     this->home_client_ = this->create_client<Trigger>("home");
     this->grasp_client_ = this->create_client<Trigger>("grasp");
     this->place_client_ = this->create_client<Trigger>("place");
+    this->save_map_client_ = this->create_client<SaveMap>("map_saver/save_map");
 }
 
 bool planner::Planner::run()
@@ -27,6 +28,18 @@ bool planner::Planner::run()
 
     return this->home_() && this->navigate_to_(x, y) && this->call_(this->grasp_client_) &&
         this->navigate_to_(0.0, 0.0) && this->call_(this->place_client_);
+}
+
+bool planner::Planner::save_map()
+{
+    if (!this->save_map_client_->wait_for_service(std::chrono::seconds(5))) {
+        return false;
+    }
+
+    auto response = this->save_map_client_->async_send_request(std::make_shared<SaveMap::Request>());
+    return rclcpp::spin_until_future_complete(this->shared_from_this(), response, std::chrono::seconds(10)) ==
+        rclcpp::FutureReturnCode::SUCCESS &&
+        response.get()->result;
 }
 
 bool planner::Planner::home_()
